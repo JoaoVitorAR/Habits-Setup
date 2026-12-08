@@ -1,41 +1,42 @@
-import { TouchableOpacity, Dimensions, TouchableOpacityProps} from "react-native";
-import clsx from "clsx";
+import { StyleSheet, TouchableOpacity, TouchableOpacityProps } from "react-native";
 
-import { generateProgressPercentage } from "../utils/generete-progress-percentage";
+import { generateProgressPercentage } from "../utils/generate-progress-percentage";
 import dayjs from "dayjs";
+import { colors } from "../theme";
 
-const WEEK_DAYS = 7;
-const SCREEN_HORIZONTAL_PADDING = (32 * 2) / 5;
-
-export const DAY_MARGIN_BETWEEN = 8;
-export const DAY_SIZE = (Dimensions.get('screen').width / WEEK_DAYS) - (SCREEN_HORIZONTAL_PADDING + 5)
+const fills = [colors.surface, "#4c1d95", "#5b21b6", "#6d28d9", "#7c3aed", "#8b5cf6"];
 
 interface Props extends TouchableOpacityProps {
     amountOfHabits?: number;
     amountCompleted?: number;
     date: Date;
+    size: number;
 };
 
-export function HabitDay({ amountOfHabits = 0, amountCompleted = 0, date, ...rest}: Props) {
+export function HabitDay({ amountOfHabits = 0, amountCompleted = 0, date, size, ...rest}: Props) {
 
     const amountAccomplishedPercentage = amountOfHabits > 0 ? generateProgressPercentage(amountOfHabits, amountCompleted) : 0;
-    const today = dayjs().startOf('day').toDate();
-    const isCurrentDay = dayjs(date).isSame(today)
+    const level = amountAccomplishedPercentage === 0
+        ? 0
+        : Math.min(5, 1 + Math.floor(amountAccomplishedPercentage / 20));
+    const isCurrentDay = dayjs(date).isSame(dayjs(), 'day')
 
     return (
         <TouchableOpacity 
-            className={clsx("rounded-xl border-2 m-1", {
-                ["bg-zinc-900 border-zinc-800"] : amountAccomplishedPercentage === 0,
-                ["bg-violet-900 border-violet-700"] : amountAccomplishedPercentage > 0 && amountAccomplishedPercentage < 20,
-                ["bg-violet-800 border-violet-600"] : amountAccomplishedPercentage >= 20 && amountAccomplishedPercentage < 40,
-                ["bg-violet-700 border-violet-500"] : amountAccomplishedPercentage >= 40 && amountAccomplishedPercentage < 60,
-                ["bg-violet-600 border-violet-500"] : amountAccomplishedPercentage >= 60 && amountAccomplishedPercentage < 80,
-                ["bg-violet-500 border-violet-400"] : amountAccomplishedPercentage >= 80,
-                ["border-white border-3"] : isCurrentDay
-            })}
-            style={{width: DAY_SIZE, height: DAY_SIZE}}
+            accessibilityRole="button"
+            accessibilityLabel={`${dayjs(date).format('dddd, DD/MM')}, ${amountAccomplishedPercentage}% concluído`}
+            style={[styles.cell, {
+                width: size,
+                height: size,
+                backgroundColor: fills[level],
+                borderColor: isCurrentDay ? colors.violetLight : level > 0 ? fills[level] : colors.border,
+            }]}
             activeOpacity={0.7}
             {...rest}
         />
     )
 }
+
+const styles = StyleSheet.create({
+    cell: { borderRadius: 8, borderWidth: 1, margin: 4 },
+});

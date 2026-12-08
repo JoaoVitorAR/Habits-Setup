@@ -5,10 +5,6 @@ generator client {
   provider = "prisma-client-js"
 }
 
-generator erd {
-  provider = "prisma-erd-generator"
-}
-
 datasource db {
   provider = "sqlite"
   url      = env("DATABASE_URL")
@@ -33,6 +29,7 @@ model HabitWeekDays {
   habit Habit @relation(fields: [habit_id], references: [id])
 
   @@unique([habit_id, week_day])
+  @@index([week_day, habit_id])
   @@map("habit_week_days")
 }
 

@@ -2,12 +2,12 @@ import dayjs from 'dayjs'
 
 export function generateRangeDatesFromYearStart() {
   const startDate = dayjs().startOf('year')
-  const endDate = new Date()
+  const endDate = dayjs().startOf('day')
 
   let dateRange = []
   let compareDate = startDate
 
-  while (compareDate.isBefore(endDate)) {
+  while (!compareDate.isAfter(endDate)) {
     dateRange.push(compareDate.toDate())
     compareDate = compareDate.add(1, 'day')
   }

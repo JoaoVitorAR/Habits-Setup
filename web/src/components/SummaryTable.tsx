@@ -1,73 +1,156 @@
-import dayjs from "dayjs"
-import { useEffect, useState } from "react"
-import { api } from "../lib/axios"
-import { generateDatesFromYearBeginning } from "../utils/generate-dates-from-year-beginning"
-import { HabitDay } from "./HabitDay"
+import dayjs from "dayjs";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { request } from "../lib/api";
+import { HabitDay } from "./HabitDay";
 
-const weekDays = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
+const weekDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+type Progress = {
+  amount: number;
+  completed: number;
+};
+type Summary = Array<Progress & { date: string }>;
 
-const summaryDates = generateDatesFromYearBeginning()
+interface SummaryTableProps {
+  refreshKey: number;
+}
 
-const minimumSummaryDatesSize = 18 * 7 //18 weeks
-const amountOfDaysToFill = minimumSummaryDatesSize - summaryDates.length
+export function SummaryTable({ refreshKey }: SummaryTableProps) {
+  const [selectedMonth, setSelectedMonth] = useState(() => dayjs().format("YYYY-MM"));
+  const [progressByDate, setProgressByDate] = useState(() => new Map<string, Progress>());
+  const [oldestMonth, setOldestMonth] = useState(() => dayjs().startOf("month").subtract(11, "month"));
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string>();
 
-type Summary = {
-    id: string;
-    date: string;
-    amount: number;
-    completed: number;
-}[]
+  const dates = useMemo(() => {
+    const firstDay = dayjs(`${selectedMonth}-01`);
+    return Array.from({ length: firstDay.daysInMonth() }, (_, index) =>
+      firstDay.add(index, "day").toDate(),
+    );
+  }, [selectedMonth]);
 
-export function SummaryTable () {
-    const [summary, setSummary] = useState<Summary>([])
+  const currentMonth = dayjs().startOf("month");
+  const monthOptions = Array.from(
+    { length: currentMonth.diff(oldestMonth, "month") + 1 },
+    (_, index) => currentMonth.subtract(index, "month"),
+  );
 
-    useEffect(() => {
-        api.get('/summary').then( response => {
-            setSummary(response.data)
-        })
-    }, [])
+  const updateProgress = useCallback((date: string, completed: number, amount: number) => {
+    setProgressByDate((current) => {
+      const previous = current.get(date);
+      if (previous?.completed === completed && previous.amount === amount) return current;
+      return new Map(current).set(date, { completed, amount });
+    });
+  }, []);
 
-    return (
-        <div className="w-full flex">
-            <div className="grid grid-rows-7 grid-flow-row gap-3">
-                { weekDays.map((weekDay, i) => {
-                    return (
-                        <div 
-                            key={`${weekDay}-${i}`} 
-                            className="text-zinc-400 text-xl h-10 w-10 font-bold flex items-center justify-center"
-                        >
-                            {weekDay}
-                        </div>
-                    )
-                })}
-            </div>
+  useEffect(() => {
+    const controller = new AbortController();
 
-            <div className="grid grid-rows-7 grid-flow-col gap-3">
-                {summary.length > 0 && summaryDates.map( date => {
-                    const dayInSummary = summary.find(day => {
-                        return dayjs(date).isSame(day.date, 'day')
-                    })
-                    
-                    return (
-                        <HabitDay 
-                            key={date.toString()}
-                            date={date}
-                            amount={dayInSummary?.amount} 
-                            defaultCompleted={dayInSummary?.completed} 
-                        />
-                    )
-                })}
+    async function loadSummary() {
+      try {
+        setIsLoading(true);
+        setError(undefined);
+        const days = await request<Summary>("/summary", {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        setProgressByDate(new Map(days.map((day) => [day.date.slice(0, 10), day])));
+        setOldestMonth((previous) => days.reduce((oldest, day) => {
+          const month = dayjs(day.date.slice(0, 10)).startOf("month");
+          return month.isBefore(oldest) ? month : oldest;
+        }, previous));
+      } catch {
+        if (!controller.signal.aborted) {
+          setError("Não foi possível carregar o histórico de hábitos.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    }
 
-                {amountOfDaysToFill > 0 && Array.from({ length: amountOfDaysToFill}).map((_, i) =>{
-                    return (
-                        <div 
-                            key={i}
-                            className="w-10 h-10 bg-zinc-900 border-2 border-zinc-800 rounded-lg opacity-40 cursor-not-allowed"
-                        />
-                    )
-                })}
+    loadSummary();
+    return () => controller.abort();
+  }, [refreshKey]);
 
-            </div>
+  return (
+    <section
+      aria-labelledby="summary-title"
+      className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-4 shadow-2xl shadow-black/20 sm:p-6"
+    >
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 id="summary-title" className="text-2xl font-bold sm:text-3xl">
+            Calendário de hábitos
+          </h1>
+          <p className="mt-2 text-sm text-zinc-400">
+            Selecione um dia para ver os hábitos. Você pode marcar os de hoje.
+          </p>
         </div>
-    )
+        <label className="flex flex-col gap-1 text-xs font-semibold text-zinc-400">
+          Mês
+          <select
+            value={selectedMonth}
+            onChange={(event) => setSelectedMonth(event.target.value)}
+            className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm font-medium text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400"
+          >
+            {monthOptions.map((month) => (
+              <option key={month.format("YYYY-MM")} value={month.format("YYYY-MM")}>
+                {month.format("MMMM [de] YYYY")}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {error && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-950/60 p-3 text-sm text-red-300">
+          {error}
+        </p>
+      )}
+
+      <div className="flex min-w-0">
+        <div aria-hidden="true" className="mr-3 grid shrink-0 grid-flow-row grid-rows-7 gap-2 self-start">
+          {weekDays.map((weekDay) => (
+            <div
+              key={weekDay}
+              className="flex h-8 items-center text-xs font-semibold text-zinc-400 sm:h-9"
+            >
+              {weekDay}
+            </div>
+          ))}
+        </div>
+
+        <div role="group" aria-label="Dias do mês" className="grid grid-flow-col grid-rows-7 gap-x-1 gap-y-2 min-[375px]:gap-x-2">
+          {Array.from({ length: dates[0].getDay() }, (_, index) => (
+            <div key={`start-${index}`} aria-hidden="true" />
+          ))}
+          {dates.map((date) => {
+            const dateKey = dayjs(date).format("YYYY-MM-DD");
+            const dayInSummary = progressByDate.get(dateKey);
+
+            return (
+              <HabitDay
+                key={dateKey}
+                date={date}
+                amount={dayInSummary?.amount}
+                completed={dayInSummary?.completed}
+                onProgressChange={updateProgress}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
+        {isLoading && <span role="status">Carregando resumo…</span>}
+        <div className="ml-auto flex items-center gap-1.5" aria-label="Escala de conclusão">
+          <span className="mr-1">Menos</span>
+          <span aria-hidden="true" className="size-3 rounded-sm border border-zinc-700 bg-zinc-800" />
+          <span aria-hidden="true" className="size-3 rounded-sm bg-violet-900" />
+          <span aria-hidden="true" className="size-3 rounded-sm bg-violet-700" />
+          <span aria-hidden="true" className="size-3 rounded-sm bg-violet-500" />
+          <span className="ml-1">Mais</span>
+        </div>
+      </div>
+    </section>
+  );
 }

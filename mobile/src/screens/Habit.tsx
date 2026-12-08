@@ -1,135 +1,127 @@
-import { useState, useEffect } from "react";
-import { ScrollView, View, Text, Alert } from "react-native";
-import { useRoute } from "@react-navigation/native";
+import { useEffect, useState } from "react";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RouteProp, useRoute } from "@react-navigation/native";
 import dayjs from "dayjs";
+import type { AppStackParamList } from "../@types/navigation";
 
 import { BackButton } from "../components/BackButton";
-import { ProgressBar } from "../components/ProgressBar";
 import { CheckBox } from "../components/CheckBox";
-import { Loading } from "../components/Loading";
 import { HabitsEmpty } from "../components/HabitsEmpty";
-
+import { Loading } from "../components/Loading";
+import { ProgressBar } from "../components/ProgressBar";
 import { api } from "../lib/axios";
-import { generateProgressPercentage } from "../utils/generete-progress-percentage";
-import clsx from "clsx";
+import { generateProgressPercentage } from "../utils/generate-progress-percentage";
+import { ui } from "../theme";
 
-interface Params {
-  date: string;
-}
-
-interface DayInfoProps {
+interface DayInfo {
   completedHabits: string[];
-  possibleHabits: {
-    id: string;
-    title: string;
-  }[];
+  possibleHabits: Array<{ id: string; title: string }>;
 }
 
 export function Habit() {
   const [loading, setLoading] = useState(true);
-  const [dayInfo, setDayInfo] = useState<DayInfoProps | null>(null);
+  const [dayInfo, setDayInfo] = useState<DayInfo>();
   const [completedHabits, setCompletedHabits] = useState<string[]>([]);
-
-  const route = useRoute();
-  const { date } = route.params as Params;
+  const [pendingHabit, setPendingHabit] = useState<string>();
+  const { params: { date } } = useRoute<RouteProp<AppStackParamList, "habit">>();
 
   const parsedDate = dayjs(date);
-  const isDateInPast = parsedDate.endOf('day').isBefore(new Date());
-  const dayOfWeek = parsedDate.format("dddd");
-  const dayAndMonth = parsedDate.format("DD/MM");
-
+  const isToday = parsedDate.isSame(dayjs(), "day");
   const habitsProgress = dayInfo?.possibleHabits.length
     ? generateProgressPercentage(
         dayInfo.possibleHabits.length,
-        completedHabits.length
+        completedHabits.length,
       )
     : 0;
 
-  async function fetchHabits() {
-    try {
-      setLoading(true);
-
-      const response = await api.get("/day", { params: { date } });
-      setDayInfo(response.data);
-      setCompletedHabits(response.data.completedHabits ?? []);
-    } catch (error) {
-      console.log(error);
-      Alert.alert("Ops", "Não foi possível carregar as informações dos hábitos");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleToggleHabits(habitId: string) {
-    try {
-      await api.patch(`/habits/${habitId}/toggle`);
-
-      if (completedHabits?.includes(habitId)) {
-        setCompletedHabits((prevState) =>
-          prevState.filter((habit) => habit !== habitId)
-        );
-      } else {
-        setCompletedHabits((prevState) => [...prevState, habitId]);
-      } 
-    } catch (error) {
-      console.log(error)
-      Alert.alert('Ops', 'Não foi possível atualizar o status do hábito.')
-    }
-  }
-
   useEffect(() => {
-    fetchHabits();
-  }, []);
+    const controller = new AbortController();
+    async function fetchHabits() {
+      try {
+        setLoading(true);
+        const response = await api.get<DayInfo>("/day", { params: { date }, signal: controller.signal });
+        setDayInfo(response.data);
+        setCompletedHabits(response.data.completedHabits);
+      } catch {
+        if (controller.signal.aborted) return;
+        Alert.alert(
+          "Ops",
+          "Não foi possível carregar as informações dos hábitos.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    }
 
-  if (loading) {
-    return <Loading />;
+    fetchHabits();
+    return () => controller.abort();
+  }, [date]);
+
+  async function handleToggleHabit(habitId: string) {
+    if (pendingHabit) return;
+    try {
+      setPendingHabit(habitId);
+      const { data } = await api.patch<{ completed: boolean }>(`/habits/${habitId}/toggle`, { date });
+      setCompletedHabits((currentHabits) => {
+        const completedIds = new Set(currentHabits);
+        if (data.completed) completedIds.add(habitId);
+        else completedIds.delete(habitId);
+        return [...completedIds];
+      });
+    } catch {
+      Alert.alert("Ops", "Não foi possível atualizar o status do hábito.");
+    } finally {
+      setPendingHabit(undefined);
+    }
   }
+
+  if (loading) return <Loading />;
 
   return (
-    <View className="flex-1 bg-background px-8 pt-16">
+    <View style={ui.screen}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
       >
         <BackButton />
 
-        <Text className="mt-6 text-zinc-400 font-semibold text-base lowercase">
-          {dayOfWeek}
+        <Text style={[ui.muted, styles.weekDay]}>
+          {parsedDate.format("dddd")}
         </Text>
-
-        <Text className=" text-white font-extrabold text-3xl">
-          {dayAndMonth}
+        <Text style={ui.title} accessibilityRole="header">
+          {parsedDate.format("DD/MM")}
         </Text>
 
         <ProgressBar progress={habitsProgress} />
 
-        <View className={clsx("mt-6", {
-            ['opacity-50']: isDateInPast
-          })}>
-          {
-            dayInfo?.possibleHabits ?
-            dayInfo.possibleHabits?.map(habit => (
-              <CheckBox 
+        <View style={styles.habits}>
+          {dayInfo?.possibleHabits.length ? (
+            dayInfo.possibleHabits.map((habit) => (
+              <CheckBox
                 key={habit.id}
                 title={habit.title}
-                checked={completedHabits?.includes(habit.id)}
-                onPress={() => handleToggleHabits(habit.id)}
-                disabled={isDateInPast}
+                checked={completedHabits.includes(habit.id)}
+                onPress={() => handleToggleHabit(habit.id)}
+                disabled={!isToday || Boolean(pendingHabit)}
               />
             ))
-            : 
+          ) : (
             <HabitsEmpty />
-          }
+          )}
         </View>
 
-        {
-          isDateInPast && (
-            <Text className="text-white mt-10 text-center">
-              Você não pode editar hábitos de uma data passada.
-            </Text>
-          )
-        }
+        {!isToday && (
+          <Text style={[ui.muted, styles.readOnly]}>
+            Você pode marcar apenas os hábitos de hoje.
+          </Text>
+        )}
       </ScrollView>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  weekDay: { marginTop: 24 },
+  habits: { marginTop: 20 },
+  readOnly: { marginTop: 28, textAlign: "center" },
+});

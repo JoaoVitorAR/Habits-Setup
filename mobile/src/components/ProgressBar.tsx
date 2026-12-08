@@ -1,30 +1,20 @@
-import { useEffect } from "react";
-import { View } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import { StyleSheet, View } from "react-native";
+import { colors } from "../theme";
 
-interface Props {
-  progress?: number;
-}
-
-export function ProgressBar({ progress = 0 }: Props) {
-  const sharedProgress = useSharedValue(progress);
-  const style = useAnimatedStyle(() => {
-    return {
-      width: `${sharedProgress.value}%`,
-    };
-  });
-
-  useEffect(() => {
-    sharedProgress.value = withTiming(progress);
-  }, [progress]);
-
+export function ProgressBar({ progress = 0 }: { progress?: number }) {
   return (
-    <View className="w-full h-3 rounded-xl bg-zinc-700 mt-4">
-      <Animated.View className="h-3 rounded-xl bg-violet-600" style={style} />
+    <View
+      accessibilityRole="progressbar"
+      accessibilityLabel="Progresso dos hábitos"
+      accessibilityValue={{ min: 0, max: 100, now: progress }}
+      style={styles.track}
+    >
+      <View style={[styles.fill, { width: `${progress}%` }]} />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  track: { height: 12, marginTop: 16, borderRadius: 6, backgroundColor: colors.border },
+  fill: { height: "100%", borderRadius: 6, backgroundColor: colors.violet },
+});

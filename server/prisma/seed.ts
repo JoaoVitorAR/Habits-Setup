@@ -1,127 +1,55 @@
-import { PrismaClient } from '@prisma/client'
+import { prisma } from "../src/lib/prisma";
+import { today } from "../src/lib/calendar";
 
-const prisma = new PrismaClient()
+const examples = [
+  { title: "Beber 2 L de água", weekDays: [0, 1, 2, 3, 4, 5, 6] },
+  { title: "Fazer exercício", weekDays: [1, 3, 5] },
+  { title: "Ler por 20 minutos", weekDays: [0, 2, 4, 6] },
+];
 
-const firstHabitId = '0730ffac-d039-4194-9571-01aa2aa0efbd'
-const firstHabitCreationDate = new Date('2022-12-31T03:00:00.000')
+async function seed() {
+  const currentDay = today();
 
-const secondHabitId = '00880d75-a933-4fef-94ab-e05744435297'
-const secondHabitCreationDate = new Date('2023-01-03T03:00:00.000')
+  const inserted = await prisma.$transaction(async (db) => {
+    if (await db.habit.count()) return false;
 
-const thirdHabitId = 'fa1a1bcf-3d87-4626-8c0d-d7fd1255ac00'
-const thirdHabitCreationDate = new Date('2023-01-08T03:00:00.000')
+    const habits = [];
+    for (const { title, weekDays } of examples) {
+      const habit = await db.habit.create({
+        data: {
+          title,
+          created_at: currentDay.subtract(55, "day").toDate(),
+          weekDays: { create: weekDays.map((week_day) => ({ week_day })) },
+        },
+      });
+      habits.push({ id: habit.id, weekDays });
+    }
 
-async function run() {
-  await prisma.habit.deleteMany()
-  await prisma.day.deleteMany()
+    // Cria oito semanas de histórico e deixa os hábitos de hoje disponíveis.
+    for (let offset = 1; offset <= 55; offset++) {
+      const date = currentDay.subtract(offset, "day");
+      const dayHabits = habits
+        .filter(({ weekDays }, index) => weekDays.includes(date.day()) && (offset + index) % 5 !== 0)
+        .map(({ id }) => ({ habit_id: id }));
 
-  /**
-   * Create habits
-   */
-  await Promise.all([
-    prisma.habit.create({
-      data: {
-        id: firstHabitId,
-        title: 'Beber 2L água',
-        created_at: firstHabitCreationDate,
-        weekDays: {
-          create: [
-            { week_day: 1 },
-            { week_day: 2 },
-            { week_day: 3 },
-          ]
-        }
+      if (dayHabits.length) {
+        await db.day.upsert({
+          where: { date: date.toDate() },
+          update: { dayHabits: { create: dayHabits } },
+          create: { date: date.toDate(), dayHabits: { create: dayHabits } },
+        });
       }
-    }),
+    }
 
-    prisma.habit.create({
-      data: {
-        id: secondHabitId,
-        title: 'Exercitar',
-        created_at: secondHabitCreationDate,
-        weekDays: {
-          create: [
-            { week_day: 3 },
-            { week_day: 4 },
-            { week_day: 5 },
-          ]
-        }
-      }
-    }),
+    return true;
+  }, { timeout: 15000 });
 
-    prisma.habit.create({
-      data: {
-        id: thirdHabitId,
-        title: 'Dormir 8h',
-        created_at: thirdHabitCreationDate,
-        weekDays: {
-          create: [
-            { week_day: 1 },
-            { week_day: 2 },
-            { week_day: 3 },
-            { week_day: 4 },
-            { week_day: 5 },
-          ]
-        }
-      }
-    })
-  ])
-
-  await Promise.all([
-    /**
-     * Habits (Complete/Available): 1/1
-     */
-    prisma.day.create({
-      data: {
-        /** Monday */
-        date: new Date('2023-01-02T03:00:00.000z'),
-        dayHabits: {
-          create: {
-            habit_id: firstHabitId,
-          }
-        }
-      }
-    }),
-
-    /**
-     * Habits (Complete/Available): 1/1
-     */
-    prisma.day.create({
-      data: {
-        /** Friday */
-        date: new Date('2023-01-06T03:00:00.000z'),
-        dayHabits: {
-          create: {
-            habit_id: firstHabitId,
-          }
-        }
-      }
-    }),
-
-    /**
-     * Habits (Complete/Available): 2/2
-     */
-    prisma.day.create({
-      data: {
-        /** Wednesday */
-        date: new Date('2023-01-04T03:00:00.000z'),
-        dayHabits: {
-          create: [
-            { habit_id: firstHabitId },
-            { habit_id: secondHabitId },
-          ]
-        }
-      }
-    }),
-  ])
+  console.log(inserted ? "Dados de demonstração incluídos." : "O banco já tem hábitos. Seed ignorado.");
 }
 
-run()
-  .then(async () => {
-    await prisma.$disconnect()
+seed()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   })
-  .catch(async (e) => {
-    console.error(e)
-    await prisma.$disconnect()
-    process.exit(1)
-  })
+  .finally(() => prisma.$disconnect());

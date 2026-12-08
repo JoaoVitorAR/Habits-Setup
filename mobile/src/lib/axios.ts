@@ -1,7 +1,12 @@
 import axios from 'axios';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+
+const defaultApiUrl = Platform.OS === 'android'
+    ? 'http://10.0.2.2:3333'
+    : 'http://localhost:3333';
 
 export const api = axios.create({
-    baseURL: 'http://10.0.0.158:3333'
-    //baseURL: 'http://yg1ybt4.joaovitoralves.19000.exp.direct:3333'
-    //baseURL:   'http://192.168.1.103:3333'
+    baseURL: Constants.expoConfig?.extra?.apiUrl ?? defaultApiUrl,
+    timeout: 10000,
 })

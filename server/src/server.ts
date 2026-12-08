@@ -1,16 +1,26 @@
-import Fastify from 'fastify';
-import cors from '@fastify/cors'
-import { appRoutes } from './routes';
+import { buildApp } from "./app";
+import { prisma } from "./lib/prisma";
 
-const app = Fastify()
+const app = buildApp();
 
-//habilita app para acesso aos dados do backend
-app.register(cors)
-app.register(appRoutes)
+async function start() {
+  try {
+    await app.listen({
+      port: Number(process.env.PORT ?? 3333),
+      host: "0.0.0.0",
+    });
+  } catch (error) {
+    app.log.error(error);
+    process.exit(1);
+  }
+}
 
-app.listen({
-    port: 3333,
-    host: '0.0.0.0'
-}).then(() => {
-    console.log('HTTP Server running!')
-})
+async function shutdown() {
+  await app.close();
+  await prisma.$disconnect();
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+start();

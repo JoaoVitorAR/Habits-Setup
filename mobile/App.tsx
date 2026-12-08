@@ -1,6 +1,6 @@
 import'./src/lib/dayjs';
 
-import { StatusBar } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { 
   useFonts, 
   Inter_400Regular, 
@@ -13,14 +13,14 @@ import { Routes } from './src/routes';
 
 export default function App() {
   //hook que verifica se as fontes foram carregadas
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular, 
     Inter_600SemiBold, 
     Inter_700Bold, 
     Inter_800ExtraBold
   });
 
-  if(!fontsLoaded){
+  if(!fontsLoaded && !fontError){
     return(
       <Loading/>
     );
@@ -29,7 +29,7 @@ export default function App() {
   return (
     <>
       <Routes />
-      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent/>
+      <StatusBar style="light" />
     </>
   );
 }

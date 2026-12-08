@@ -1,38 +1,47 @@
 import {
   TouchableOpacity,
   TouchableOpacityProps,
+  StyleSheet,
   View,
   Text,
 } from "react-native";
-import Animated, { ZoomIn, ZoomOut } from "react-native-reanimated";
 import { Feather } from "@expo/vector-icons";
-import colors from "tailwindcss/colors";
+import { colors, ui } from "../theme";
 
 interface Props extends TouchableOpacityProps {
   title: string;
   checked?: boolean;
 }
 
-export function CheckBox({ title, checked = false, ...rest }: Props) {
+export function CheckBox({ title, checked = false, disabled, ...rest }: Props) {
   return (
     <TouchableOpacity
       activeOpacity={0.7}
-      className="flex-row mb-2 items-center"
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled: Boolean(disabled) }}
+      disabled={disabled}
+      style={[ui.row, styles.row, disabled && styles.disabled]}
       {...rest}
     >
-      {checked ? (
-          <Animated.View
-            className="h-8 w-8 bg-green-500 rounded-lg items-center justify-center"
-            entering={ZoomIn}
-            exiting={ZoomOut}
-          >
-          <Feather name="check" size={20} color={colors.white} />
-        </Animated.View>
-      ) : (
-        <View className="h-8 w-8 bg-zinc-800 rounded-lg" />
-      )}
-
-      <Text className="text-white text-base ml-3 font-semibold">{title}</Text>
+      <View style={[styles.box, checked && styles.checked]}>
+        {checked && <Feather name="check" size={20} color={colors.text} />}
+      </View>
+      <Text style={[ui.label, styles.label]}>{title}</Text>
     </TouchableOpacity>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { minHeight: 44, gap: 12 },
+  label: { flexShrink: 1 },
+  disabled: { opacity: 0.65 },
+  box: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checked: { backgroundColor: colors.green },
+});

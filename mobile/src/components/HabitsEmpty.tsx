@@ -1,17 +1,19 @@
 import { useNavigation } from "@react-navigation/native";
 import { Text } from "react-native";
+import { colors, ui } from "../theme";
 
 export function HabitsEmpty() {
   const { navigate } = useNavigation();
 
   return (
-    <Text className="text-zinc-400 text-base">
-      Você ainda não está monitorando nenhumm hábito {" "}
+    <Text style={ui.muted}>
+      Nenhum hábito planejado para este dia.{" "}
       <Text
-        className="text-violet-400 text-base underline active:text-violet-500r"
+        accessibilityRole="link"
+        style={{ color: colors.violetLight, textDecorationLine: "underline" }}
         onPress={() => navigate("new")}
       >
-        comece criando um.
+        Criar um hábito
       </Text>
     </Text>
   );
